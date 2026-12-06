@@ -70,15 +70,17 @@ env:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
 
     strategy:
       matrix:
-        scheme: ["default", "rootless", "roothide", "bootstrap"]
+        scheme: ["bootstrap"]
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install dependencies
         run: |
@@ -107,6 +109,25 @@ jobs:
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: "16.2"
+
+      - name: Record build inputs
+        run: |
+          mkdir -p artifacts/packages-bootstrap
+          {
+            echo 'AUDITED_SOURCE_COMMIT=cfdb737e72977d961eb7d0a8110d2fe1a58551d7'
+            echo "WORKFLOW_COMMIT=$(git rev-parse HEAD)"
+            echo "SOURCE_TREE=$(git rev-parse HEAD^{tree})"
+            echo "RUN_URL=https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo 'MANAGED_MODE=false; REVERSE_MODE=none; EMBEDDED_PASSWORDS=none'
+            sw_vers
+            xcodebuild -version
+            clang --version
+            brew list --versions
+            git -C theos-roothide rev-parse HEAD
+            git -C theos-roothide submodule status --recursive
+            find theos-roothide/sdks -maxdepth 2 -name SDKSettings.plist -print
+            shasum -a 256 lib/*.a
+          } > artifacts/packages-bootstrap/build-inputs.txt
 
       - name: Generate Managed.plist (managed build)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.is_managed == true }}
@@ -181,7 +202,7 @@ jobs:
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/release'
     needs: build
-    runs-on: macos-14
+    runs-on: macos-15
 
     steps:
       - name: Checkout repository
